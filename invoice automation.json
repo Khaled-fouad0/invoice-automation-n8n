@@ -1,0 +1,1142 @@
+{
+  "name": "invoice automation",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        48
+      ],
+      "id": "76181496-9b01-4460-9c49-c7f8d6450525",
+      "name": "Extract PDF Text",
+      "onError": "continueErrorOutput",
+      "notes": "Extracts raw text from PDF invoice"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ $json.groq_body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        384,
+        160
+      ],
+      "id": "41192b67-0fec-4fb1-b654-2a2dac9c6d38",
+      "name": "Groq LLM Extractor",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "groqApi": {
+          "id": "HPqV8Vvjvg1NGKa5",
+          "name": "Groq account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "-Sends PDF text to Groq AI for invoice data extraction\n-Sends image to Groq Vision AI for invoice data extraction"
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.choices?.[0]?.message?.content || '';\n\nconst cleaned = raw.replace(/```json|```/g, '').trim();\n\nlet invoice;\ntry {\n  invoice = JSON.parse(cleaned);\n} catch(e) {\n  invoice = { \n    error: true, \n    message: `Failed to parse LLM response: ${e.message}`, \n    raw: raw,\n    invoice_number: null,\n    date: null,\n    vendor: null,\n    total_amount: null,\n    currency: null\n  };\n}\n\n// إضافة metadata\ninvoice._metadata = {\n  processed_at: new Date().toISOString(),\n  source: 'pdf_extraction',\n  raw_text_length: 0\n};\n\nreturn { json: invoice };"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        160
+      ],
+      "id": "92e61215-cbef-4324-a9c4-1e6bdaa48780",
+      "name": "Parse LLM Response",
+      "onError": "continueErrorOutput",
+      "notes": "Parses Groq's JSON response and adds metadata"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "val-001",
+              "leftValue": "={{ $json.invoice_number }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "val-003",
+              "leftValue": "={{ $json.total_amount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "val-004",
+              "leftValue": "={{ $json.date }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "val-005",
+              "leftValue": "={{ $json.vendor }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "val-006",
+              "leftValue": "={{ $json.currency }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "val-007",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        816,
+        160
+      ],
+      "id": "0265855a-a26c-4014-b26e-37ba08ce3ed7",
+      "name": "Validate Data",
+      "onError": "continueErrorOutput",
+      "notes": "Checks invoice has required fields: number, amount, date, vendor"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk",
+          "mode": "list",
+          "cachedResultName": "Invoice Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice #": "={{ $json.invoice_number }}",
+            "Date": "={{ $json.date }}",
+            "Vendor": "={{ $json.vendor }}",
+            "Amount": "={{ $json.total_amount }}",
+            "Currency": "={{ $json.currency }}",
+            "Status": "Processed"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice #",
+              "displayName": "Invoice #",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Vendor",
+              "displayName": "Vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "3f0d98fd-886e-43fc-861c-6e53d2b18e7a",
+      "name": "Append Success Row",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "qSMMp6oABSUrKXLf",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Logs successful invoice to Google Sheets tracker"
+    },
+    {
+      "parameters": {
+        "sendTo": "kfouadabufares@gmail.com",
+        "subject": "=✅ New Invoice Processed: {{ $('Validate Data').first().json.invoice_number }}",
+        "message": "=<h2 style=\"color:#2e7d32\">✅ Invoice Processed Successfully</h2>\n\n<table style=\"border-collapse:collapse;width:100%;max-width:500px\">\n  <tr style=\"background:#388e3c;color:white\">\n    <td colspan=\"2\" style=\"padding:10px;font-weight:bold\">Invoice Details</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd\">\n    <td style=\"padding:8px;font-weight:bold\">Invoice #</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.invoice_number }}</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd;background:#f9f9f9\">\n    <td style=\"padding:8px;font-weight:bold\">Vendor</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.vendor }}</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd\">\n    <td style=\"padding:8px;font-weight:bold\">Amount</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.total_amount }} {{ $('Validate Data').first().json.currency }}</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd;background:#f9f9f9\">\n    <td style=\"padding:8px;font-weight:bold\">Date</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.date }}</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd\">\n    <td style=\"padding:8px;font-weight:bold\">Subtotal</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.subtotal ?? 'N/A' }}</td>\n  </tr>\n  <tr style=\"border-bottom:1px solid #ddd;background:#f9f9f9\">\n    <td style=\"padding:8px;font-weight:bold\">Tax</td>\n    <td style=\"padding:8px\">{{ $('Validate Data').first().json.tax_amount ?? 'N/A' }} ({{ $('Validate Data').first().json.tax_rate ?? 'N/A' }}%)</td>\n  </tr>\n  <tr style=\"background:#e8f5e9\">\n    <td style=\"padding:8px;font-weight:bold\">Status</td>\n    <td style=\"padding:8px\">✅ Processed</td>\n  </tr>\n</table>\n\n<p style=\"color:#666;font-size:12px;margin-top:20px\"><i>This email was sent automatically with <a href=\"https://n8n.io\">n8n</a></i></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "87affa7e-a4d2-4990-af68-bb843542a4b7",
+      "name": "Send Success Email",
+      "webhookId": "3d9ad92e-3807-415d-9995-a97357a65f7f",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "HGEG0HIV5E5pGEOi",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "c531cdbc-dcc6-4e1e-8349-202d4c956334",
+      "name": "Respond Success"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk",
+          "mode": "list",
+          "cachedResultName": "Invoice Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice #": "={{ $json.invoice_number || 'N/A' }}",
+            "Date": "={{ $json.date || 'N/A' }}",
+            "Vendor": "={{ $json.vendor || 'N/A' }}",
+            "Amount": "={{ $json.total_amount || 'N/A' }}",
+            "Currency": "={{ $json.currency || 'N/A' }}",
+            "Status": "Needs Review",
+            "Error": "={{ $json.error ? $json.message : 'Validation Failed' }}",
+            "Raw Data": "={{ JSON.stringify($json) }}",
+            "Processed At": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice #",
+              "displayName": "Invoice #",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Vendor",
+              "displayName": "Vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Raw Data",
+              "displayName": "Raw Data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Processed At",
+              "displayName": "Processed At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1040,
+        304
+      ],
+      "id": "2a8b0269-bad0-43ab-aaa8-1692e41bb15b",
+      "name": "Log Invalid Data",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "qSMMp6oABSUrKXLf",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Logs invoice that failed validation for manual review"
+    },
+    {
+      "parameters": {
+        "sendTo": "kfouadabufares@gmail.com",
+        "subject": "=⚠️ Invoice Needs Manual Review",
+        "message": "=<h2>⚠️ Invoice Validation Failed</h2>\n<p>The following invoice could not be processed automatically and requires manual review.</p>\n<table border='1' cellpadding='8' style='border-collapse:collapse;font-family:Arial'>\n  <tr style='background:#FF9800;color:white'><th colspan='2'>Failed Validation</th></tr>\n  <tr><td><b>Invoice #</b></td><td>{{ $json.invoice_number || 'Missing' }}</td></tr>\n  <tr><td><b>Vendor</b></td><td>{{ $json.vendor || 'Missing' }}</td></tr>\n  <tr><td><b>Amount</b></td><td>{{ $json.total_amount || 'Missing' }}</td></tr>\n  <tr><td><b>Error</b></td><td>{{ $json.error ? $json.message : 'Validation Failed - Missing required fields' }}</td></tr>\n</table>\n<p><strong>Raw Data:</strong></p>\n<pre style='background:#f5f5f5;padding:10px;border-radius:4px'>{{ JSON.stringify($json, null, 2) }}</pre>\n<p><small>Review in Invoice Tracker sheet under 'Needs Review' status.</small></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1264,
+        304
+      ],
+      "id": "320b6b99-d4b7-4933-bcba-581a4b1593cd",
+      "name": "Send Review Alert",
+      "webhookId": "0de9c266-f863-4068-843c-7e63e2be9416",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "HGEG0HIV5E5pGEOi",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Alerts team that an invoice needs manual review"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1488,
+        304
+      ],
+      "id": "48d1ac69-4331-48d7-8014-efcf37bf7bf2",
+      "name": "Respond Invalid"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1104,
+        560
+      ],
+      "id": "19937616-d461-48a7-a7cb-134553ff03be",
+      "name": "Error Trigger",
+      "notes": "Catches any unhandled error from the entire workflow"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk",
+          "mode": "list",
+          "cachedResultName": "Invoice Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/11MtWRBklmMWyNhL5TdFNK4d5x0TFnkmWx_1EImzwJQk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Invoice #": "ERROR",
+            "Date": "={{ $now }}",
+            "Vendor": "System Error",
+            "Amount": "N/A",
+            "Currency": "N/A",
+            "Status": "System Error",
+            "Error": "={{ $json.error.message }}",
+            "Failed Node": "={{ $json.error.node.name }}",
+            "Execution ID": "={{ $execution.id }}",
+            "Raw Data": "={{ JSON.stringify($json) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Invoice #",
+              "displayName": "Invoice #",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Vendor",
+              "displayName": "Vendor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Amount",
+              "displayName": "Amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Currency",
+              "displayName": "Currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Failed Node",
+              "displayName": "Failed Node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Execution ID",
+              "displayName": "Execution ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Raw Data",
+              "displayName": "Raw Data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -880,
+        560
+      ],
+      "id": "00d93b1c-0f63-4416-8b16-eeef4c6e1e80",
+      "name": "Log System Error",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "qSMMp6oABSUrKXLf",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Logs system-level errors to a dedicated sheet"
+    },
+    {
+      "parameters": {
+        "sendTo": "kfouadabufares@gmail.com",
+        "subject": "=🚨 Invoice Workflow Error - Immediate Attention Required",
+        "message": "=<h2 style='color:#d32f2f'>🚨 System Error in Invoice Workflow</h2>\n<p><strong>Time:</strong> {{ $now }}</p>\n<p><strong>Error:</strong> {{ $json.error.message }}</p>\n<p><strong>Failed Node:</strong> {{ $json.error.node.name }}</p>\n<p><strong>Execution ID:</strong> {{ $execution.id }}</p>\n<p><strong>Workflow:</strong> {{ $workflow.name }}</p>\n<hr>\n<p><strong>Stack Trace:</strong></p>\n<pre style='background:#ffebee;padding:10px;border-radius:4px;overflow:auto'>{{ $json.error.stack || 'No stack trace available' }}</pre>\n<p><small>Check the Invoice Tracker sheet for error details. This requires immediate attention.</small></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -656,
+        560
+      ],
+      "id": "c5e624c9-3d8f-4927-b10f-a3f76a300bf3",
+      "name": "Send Error Alert",
+      "webhookId": "978e5a40-1fc5-4963-b257-3e0e205518be",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "HGEG0HIV5E5pGEOi",
+          "name": "Gmail account"
+        }
+      },
+      "notes": "Sends critical system error notification to admin"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first();\n\nlet text = '';\n\n// PDF أو TXT\nif (input.json.text) {\n  text = input.json.text;\n}\n// CSV\nelse if (input.json.data) {\n  text = JSON.stringify(input.json.data);\n}\n// Image - جاء من Groq مباشرة\nelse if (input.json.choices) {\n  const raw = input.json.choices[0].message.content;\n  const cleaned = raw.replace(/```json|```/g, '').trim();\n  try {\n    return { json: JSON.parse(cleaned) };\n  } catch(e) {\n    return { json: { error: true, message: 'Failed to parse image response', raw } };\n  }\n}\n\nconst cleanText = text\n  .replace(/[\\r\\n\\t]/g, ' ')\n  .replace(/\\\\/g, ' ')\n  .trim();\n\nreturn {\n  json: {\n    groq_body: JSON.stringify({\n      model: \"llama-3.3-70b-versatile\",\n      messages: [\n        {\n          role: \"system\",\n          content: \"You are an invoice data extractor. Return ONLY valid JSON, no extra text.\"\n        },\n        {\n          role: \"user\",\n          content: \"Extract from this invoice: \" + cleanText + \" Return ONLY: {\\\"invoice_number\\\":\\\"\\\",\\\"date\\\":\\\"\\\",\\\"vendor\\\":\\\"\\\",\\\"total_amount\\\":0,\\\"currency\\\":\\\"\\\",\\\"subtotal\\\":null,\\\"tax_amount\\\":null,\\\"tax_rate\\\":null,\\\"line_items\\\":[]}\"\n        }\n      ],\n      temperature: 0,\n      max_tokens: 700\n    })\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -48,
+        192
+      ],
+      "id": "804174e1-0ad8-404e-a46a-b290b6f83c2a",
+      "name": "Code in JavaScript",
+      "onError": "continueErrorOutput",
+      "notes": "Cleans PDF text and builds Groq request body"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "includeDrafts": false,
+          "q": "has:attachment"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1120,
+        160
+      ],
+      "id": "be3963b1-8bc1-4a82-a62e-2f6adb706d2c",
+      "name": "Gmail Trigger",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "notesInFlow": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "HGEG0HIV5E5pGEOi",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Monitors Gmail every minute and catches emails containing an invoice (PDF/CSV/Image)"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "simple": false,
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -912,
+        160
+      ],
+      "id": "09e81285-0702-46a9-89b2-34b3a5a56a57",
+      "name": "Get a message",
+      "webhookId": "7795ebab-11a4-47a5-a013-ea5ecbd5b1a1",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "HGEG0HIV5E5pGEOi",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Fetches the full email including attachments (PDF/CSV/Image)"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $binary.attachment_0.mimeType }}",
+                    "rightValue": "application/pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "dbfe4845-873b-41f2-958d-7204cb352bfe"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "PDF"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "e3d38d66-46bd-472d-81e6-0e1d4004b27e",
+                    "leftValue": "={{ $binary.attachment_0.mimeType }}",
+                    "rightValue": "text/csv",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CSV"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "133ef17b-4978-47c2-91e8-3a2925159d5f",
+                    "leftValue": "={{ $binary.attachment_0.mimeType }}",
+                    "rightValue": "image",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Image"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -496,
+        160
+      ],
+      "id": "d8cb1c0f-1e83-4726-92c6-a80f87d813fe",
+      "name": "Switch",
+      "onError": "continueErrorOutput",
+      "notes": "Routes by file type: PDF / CSV / Image"
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "attachment_0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -144,
+        496
+      ],
+      "id": "c58e7fc0-4835-4c9b-81ca-6f07df23edb3",
+      "name": "Extract from File",
+      "onError": "continueErrorOutput",
+      "notes": "Parses CSV invoice into structured rows"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first();\nconst data = input.json;\n\nreturn {\n  json: {\n    invoice_number: data[\"﻿invoice_number\"] || data.invoice_number || null,\n    date: data.date || null,\n    vendor: data.vendor || null,\n    total_amount: parseFloat(data.total_amount) || 0,\n    currency: data.currency || null,\n    subtotal: parseFloat(data.subtotal) || null,\n    tax_amount: parseFloat(String(data.tax_amount).replace(/\\r/g, '')) || null,\n    tax_rate: null,\n    line_items: []\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        288
+      ],
+      "id": "b2c99a87-74b6-4eab-8729-3c06d01f3bdb",
+      "name": "Code in JavaScript1",
+      "onError": "continueErrorOutput",
+      "notes": "Maps CSV columns directly to invoice fields (no AI needed)"
+    },
+    {
+      "parameters": {
+        "content": "Assumes a single attachment per email."
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -976,
+        320
+      ],
+      "typeVersion": 1,
+      "id": "6f3f2ac0-2420-467f-b105-abd87491db14",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "We should insert an 'if' statement here, since the PDF could be an OCR-scanned invoice"
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -176,
+        48
+      ],
+      "typeVersion": 1,
+      "id": "11bb1483-0145-4402-a1f2-c009f517989b",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const binaryData = await this.helpers.getBinaryDataBuffer(0, 'attachment_0');\nconst mimeType = $input.first().binary?.attachment_0?.mimeType || 'image/png';\nconst base64 = binaryData.toString('base64');\n\nreturn {\n  json: {\n    groq_body: JSON.stringify({\n      model: \"meta-llama/llama-4-scout-17b-16e-instruct\",\n      messages: [\n        {\n          role: \"user\",\n          content: [\n            {\n              type: \"image_url\",\n              image_url: {\n                url: `data:${mimeType};base64,${base64}`\n              }\n            },\n            {\n              type: \"text\",\n              text: \"Extract invoice data and return ONLY JSON: {\\\"invoice_number\\\":\\\"\\\",\\\"date\\\":\\\"\\\",\\\"vendor\\\":\\\"\\\",\\\"total_amount\\\":0,\\\"currency\\\":\\\"\\\",\\\"subtotal\\\":null,\\\"tax_amount\\\":null,\\\"tax_rate\\\":null,\\\"line_items\\\":[]}\"\n            }\n          ]\n        }\n      ],\n      temperature: 0.1,\n      max_tokens: 2000\n    })\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        336
+      ],
+      "id": "2db8d541-b391-4755-aa1f-65dd0c67e421",
+      "name": "Code in JavaScript2",
+      "onError": "continueErrorOutput",
+      "notes": "Converts image to base64 and builds Groq Vision request body"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq LLM Extractor": {
+      "main": [
+        [
+          {
+            "node": "Parse LLM Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse LLM Response": {
+      "main": [
+        [
+          {
+            "node": "Validate Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Data": {
+      "main": [
+        [
+          {
+            "node": "Append Success Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Invalid Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Success Row": {
+      "main": [
+        [
+          {
+            "node": "Send Success Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Success Email": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Invalid Data": {
+      "main": [
+        [
+          {
+            "node": "Send Review Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Alert": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Log System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log System Error": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Groq LLM Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a message": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Validate Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Groq LLM Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "33a3685a-cc0c-4807-a707-66838eb1cb6e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "126afa01b62ab25cdc467e77c148066a2958e76500cc2ab27945094c71172101"
+  },
+  "id": "OLNltoqr89XpqHfL",
+  "tags": []
+}
