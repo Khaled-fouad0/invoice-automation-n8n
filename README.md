@@ -136,7 +136,7 @@ Error Trigger → Log System Error → Send Error Alert
 ## 🖼️ Screenshots
 
 ### Workflow Overview
-![Workflow](screenshots/workflow.png)
+![Workflow](workflow.png)
 
 ---
 
